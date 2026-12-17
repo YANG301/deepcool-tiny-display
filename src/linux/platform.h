@@ -10,7 +10,7 @@
 struct sensor {
     int fd;
     char path[PATH_MAX];
-    char source[128];
+    char source[256];
 };
 
 struct display {

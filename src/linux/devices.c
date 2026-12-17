@@ -124,7 +124,7 @@ static void scan_thermal(struct sensor *selected, int *best, int *milli)
     while ((entry = readdir(root))) {
         if (!numbered(entry->d_name, "thermal_zone", ""))
             continue;
-        char dirpath[sizeof(THERMAL) + NAME_MAX + 1];
+        char dirpath[sizeof(THERMAL) + NAME_MAX + 2];
         snprintf(dirpath, sizeof(dirpath), "%s/%s", THERMAL, entry->d_name);
         int zdir = open(dirpath, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
         if (zdir < 0)
@@ -162,7 +162,7 @@ static int discover(struct sensor *sensor, int *milli)
         while ((entry = readdir(root))) {
             if (!numbered(entry->d_name, "hwmon", ""))
                 continue;
-            char path[sizeof(HWMON) + NAME_MAX + 1];
+            char path[sizeof(HWMON) + NAME_MAX + 2];
             snprintf(path, sizeof(path), "%s/%s", HWMON, entry->d_name);
             DIR *chip = opendir(path);
             if (chip) {
@@ -267,7 +267,7 @@ static int scan_displays(unsigned filter, const struct dc_config *cfg, enum dc_f
         const struct dc_device *d = identify(dirfd(root), node, filter);
         if (!d)
             continue;
-        char path[sizeof(DC_DEV) + NAME_MAX + 1];
+        char path[sizeof(DC_DEV) + NAME_MAX + 2];
         snprintf(path, sizeof(path), "%s/%s", DC_DEV, node);
         if (!cfg) {
             printf("  %04x:%04x  %s  %s\n", d->vid, d->pid, d->name, path);
