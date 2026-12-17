@@ -1,0 +1,135 @@
+name: release
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        id: msys2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-make
+      - name: Build, test, and package Windows x64 release
+        shell: pwsh
+        env:
+          MSYS_ROOT: ${{ steps.msys2.outputs.msys2-location }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          ./packaging/windows/build-mingw.ps1 -MingwBin "$env:MSYS_ROOT\ucrt64\bin" -Test
+          $exe = Get-Item build/deepcool-tiny-display.exe
+          if ($exe.Length -gt 60KB) { throw "Windows executable exceeds 60 KiB ($($exe.Length) bytes)" }
+
+          $module = Get-Item third_party/pawnio/AMDFamily17.bin
+          $expected = '099dc01d6db97ea997fec4a461e191cc64b9d7ce47c9d2153c451c56c2adcf50'
+          if ((Get-FileHash $module.FullName).Hash -ne $expected) { throw 'AMD module SHA-256 mismatch' }
+          $pe = [BitConverter]::ToString([IO.File]::ReadAllBytes($exe.FullName))
+          $bytes = [BitConverter]::ToString([IO.File]::ReadAllBytes($module.FullName))
+          if (!$pe.Contains($bytes)) { throw 'Missing or altered embedded module' }
+
+          $stage = "dist/deepcool-tiny-display-$env:TAG-windows-x64"
+          New-Item -ItemType Directory -Force -Path "$stage/third_party/pawnio" | Out-Null
+          Copy-Item build/deepcool-tiny-display.exe "$stage/"
+          Copy-Item packaging/windows/install-autostart.ps1 "$stage/"
+          Copy-Item packaging/windows/uninstall-autostart.ps1 "$stage/"
+          Copy-Item README.md, LICENSE, THIRD_PARTY_NOTICES.md "$stage/"
+          Copy-Item third_party/pawnio/* "$stage/third_party/pawnio/"
+
+          New-Item -ItemType Directory -Force -Path release-assets | Out-Null
+          Compress-Archive -Path "$stage/*" -DestinationPath "release-assets/deepcool-tiny-display-$env:TAG-windows-x64.zip" -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: release-assets/*.zip
+
+  build-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build, test, and package Linux x86_64 release
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          make test
+          sh -n packaging/linux/install.sh
+          sh -n packaging/linux/uninstall.sh
+          udevadm verify packaging/linux/99-deepcool-tiny-display.rules
+
+          stage="dist/deepcool-tiny-display-${TAG}-linux-x86_64"
+          mkdir -p "$stage" release-assets
+          install -m 755 build/deepcool-tiny-display "$stage/deepcool-tiny-display"
+          install -m 755 packaging/linux/install.sh "$stage/install.sh"
+          install -m 755 packaging/linux/uninstall.sh "$stage/uninstall.sh"
+          install -m 644 packaging/linux/99-deepcool-tiny-display.rules "$stage/99-deepcool-tiny-display.rules"
+          install -m 644 packaging/linux/deepcool-tiny-display.service "$stage/deepcool-tiny-display.service"
+          install -m 644 README.md LICENSE "$stage/"
+          tar -C dist -czf "release-assets/deepcool-tiny-display-${TAG}-linux-x86_64.tar.gz" "deepcool-tiny-display-${TAG}-linux-x86_64"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-x86_64
+          path: release-assets/*.tar.gz
+
+  publish-release:
+    needs: [build-windows, build-linux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Generate checksums and publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd release-assets
+          sha256sum *.zip *.tar.gz > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+          cat > ../release-notes.md <<'EOF'
+          ## deepcool-tiny-display
+
+          Ultra-lightweight, driver-like C99 CPU temperature display daemon for **DeepCool DIGITAL** coolers (**Windows x64 + Linux x86_64**).
+          No tray icon, no Electron, no .NET, no WinRing0 — install once and forget it.
+
+          九州风神（DeepCool）DIGITAL 数显风冷极致轻量后台守护程序（**Windows x64 + Linux x86_64**）。无托盘、无弹窗、无网络、不依赖 WinRing0，安装一次开机自动点亮屏幕。
+
+          ### Quick Install · 下载即用（免编译）
+
+          - **Windows x64** (`deepcool-tiny-display-*-windows-x64.zip`):
+            1. Install the official signed [PawnIO](https://pawnio.eu/) driver once (AMD Zen 1–5 works out of the box; Intel Family 6 also needs signed `IntelMSR.bin` beside the EXE).
+            2. Extract to a fixed folder (e.g. `C:\Program Files\DeepCoolTiny`), open PowerShell as Administrator in that folder, and run:
+               ```powershell
+               .\install-autostart.ps1
+               ```
+          - **Linux x86_64** (`deepcool-tiny-display-*-linux-x86_64.tar.gz`):
+            1. Extract and install the udev rule + `systemd --user` service (zero extra libraries or drivers):
+               ```sh
+               sudo sh install.sh --udev
+               sh install.sh
+               ```
+
+          ### Supported Coolers · 支持型号 (`VID 0x3633`)
+          - `0001` AK400 DIGITAL / `0002` AK620 DIGITAL / `0003` AK500 DIGITAL / `0004` AK500S DIGITAL *(hardware verified)*
+          - `0008` AG400 / AG620 DIGITAL *(2-digit AG layout auto-selected)*
+          EOF
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" *.zip *.tar.gz SHA256SUMS.txt --clobber
+            gh release edit "$TAG" --notes-file ../release-notes.md
+          else
+            gh release create "$TAG" *.zip *.tar.gz SHA256SUMS.txt \
+              --title "deepcool-tiny-display $TAG" \
+              --notes-file ../release-notes.md
+          fi

@@ -1,8 +1,28 @@
 # deepcool-tiny-display
 
-An ultra-lightweight, zero-bloat C99 CPU temperature display daemon for **DeepCool DIGITAL** coolers (**Windows + Linux**). Reads CPU temperature every 2 seconds and updates one USB HID display — ~30 KiB native Windows binary (zero CRT, no Electron, no .NET, no WinRing0), zero external libraries on Linux.
+An ultra-lightweight, driver-like C99 CPU temperature display daemon for **DeepCool DIGITAL** coolers (**Windows + Linux**). Install once and forget it — ~30 KiB native Windows binary (zero CRT, no tray icon, no Electron, no .NET, no WinRing0), zero external libraries or out-of-tree drivers on Linux.
 
-一款面向 **九州风神（DeepCool）DIGITAL 数显风冷** 的极致轻量跨平台（**Windows + Linux**）纯 C99 温度守护程序。默认每 2 秒更新一次数显屏，Windows 成品仅约 30 KiB（零 CRT、无托盘、无网络、不依赖 WinRing0），Linux 零第三方库且免内核驱动，USB 断开后自动重连。
+一款面向 **九州风神（DeepCool）DIGITAL 数显风冷** 的“类驱动”极致轻量后台温度程序（**Windows + Linux**）。默认每 2 秒静默更新屏幕，Windows 成品仅约 30 KiB（零 CRT、无托盘、无网络、不依赖 WinRing0），Linux 免内核驱动且零三方库，USB 断线与休眠唤醒后自动恢复。
+
+## Quick Install (Prebuilt Releases) · 下载即用（免编译）
+
+Download the latest archive from **[GitHub Releases](https://github.com/YANG301/deepcool-tiny-display/releases/latest)** — no compiler required:
+
+- **Windows x64** (`deepcool-tiny-display-*-windows-x64.zip`):
+  1. Install the official signed [PawnIO](https://pawnio.eu/) driver once (AMD Zen 1–5 works out of the box; Intel Family 6 also needs signed [IntelMSR.bin](https://github.com/namazso/PawnIO.Modules/releases) placed beside `deepcool-tiny-display.exe`).
+  2. Extract to a fixed folder (e.g. `C:\Program Files\DeepCoolTiny`), open PowerShell as **Administrator** in that folder, and run:
+     ```powershell
+     .\install-autostart.ps1
+     ```
+     It registers silent logon autostart and starts displaying CPU temperature immediately. Remove anytime with `.\uninstall-autostart.ps1`.
+- **Linux x86_64** (`deepcool-tiny-display-*-linux-x86_64.tar.gz`):
+  ```sh
+  tar -xzf deepcool-tiny-display-*-linux-x86_64.tar.gz
+  cd deepcool-tiny-display-*-linux-x86_64
+  sudo sh install.sh --udev
+  sh install.sh
+  ```
+  Installs the `70-` udev rule and `systemd --user` service, starting the display immediately. Remove anytime with `sh uninstall.sh && sudo sh uninstall.sh --udev`.
 
 ## Supported Hardware · 支持硬件
 
