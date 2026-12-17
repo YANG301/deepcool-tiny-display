@@ -1,0 +1,13 @@
+[Unit]
+Description=DeepCool CPU temperature display
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/deepcool-tiny-display
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+UMask=0077
+
+[Install]
+WantedBy=default.target

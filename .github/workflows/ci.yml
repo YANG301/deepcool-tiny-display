@@ -1,0 +1,49 @@
+name: build-and-test
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        compiler: [gcc, clang]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and run unit and simulated hardware tests
+        run: make CC=${{ matrix.compiler }} test
+      - name: Check packaging
+        run: |
+          sh -n packaging/linux/install.sh
+          sh -n packaging/linux/uninstall.sh
+          udevadm verify packaging/linux/99-deepcool-tiny-display.rules
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        id: msys2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-make
+      - name: Build, exercise CLI and check the signed resource
+        shell: pwsh
+        env:
+          MSYS_ROOT: ${{ steps.msys2.outputs.msys2-location }}
+        run: |
+          ./packaging/windows/build-mingw.ps1 -MingwBin "$env:MSYS_ROOT\ucrt64\bin" -Test
+          $exe = Get-Item build/deepcool-tiny-display.exe
+          $help = & $exe.FullName --help | Out-String
+          if ($LASTEXITCODE -ne 0 -or $help -notmatch '--interval') { throw 'CLI help failed' }
+          if ($exe.Length -gt 60KB) { throw 'Windows executable exceeds 60 KiB' }
+          $module = Get-Item third_party/pawnio/AMDFamily17.bin
+          $expected = '099dc01d6db97ea997fec4a461e191cc64b9d7ce47c9d2153c451c56c2adcf50'
+          if ((Get-FileHash $module.FullName).Hash -ne $expected) { throw 'AMD module has changed' }
+          $pe = [BitConverter]::ToString([IO.File]::ReadAllBytes($exe.FullName))
+          $bytes = [BitConverter]::ToString([IO.File]::ReadAllBytes($module.FullName))
+          if (!$pe.Contains($bytes)) { throw 'Missing or altered embedded module' }

@@ -1,0 +1,2 @@
+# Install as 70-deepcool-tiny-display.rules before systemd's seat ACL pass.
+SUBSYSTEM=="hidraw", KERNEL=="hidraw*", ATTRS{idVendor}=="3633", ATTRS{idProduct}=="0001|0002|0003|0004|0008", TAG+="uaccess"
